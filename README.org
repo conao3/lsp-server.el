@@ -1,48 +1,57 @@
 #+author: Naoya Yamashita
 #+date: 2020-03-20
 
-#+html: <p align="center"><img src="docs/assets/banner.png" alt="lsp-server.el: Planned Language Server Protocol server in Emacs Lisp, with only a stub so far" width="880"></p>
-#+html: <p align="center"><strong>Planned Language Server Protocol server in Emacs Lisp, with only a stub so far</strong></p>
-#+html: <p align="center"><a href="https://github.com/conao3/lsp-server.el/actions/workflows/test.yml"><img src="https://github.com/conao3/lsp-server.el/actions/workflows/test.yml/badge.svg?branch=master" alt="CI"></a> <a href="https://elispore.conao3.com/?q=repo:conao3/lsp-server.el"><img src="https://img.shields.io/static/v1?label=elispore&message=lsp-server.el&color=c96442" alt="Elispore"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/conao3/lsp-server.el" alt="License"></a> <a href="lsp-server.el"><img src="https://img.shields.io/badge/Emacs-26.1%2B-7F5AB6" alt="Emacs 26.1+"></a> <a href="https://github.com/conao3/lsp-server.el/stargazers"><img src="https://img.shields.io/github/stars/conao3/lsp-server.el?style=flat" alt="GitHub stars"></a></p>
+#+html: <p align="center"><img src="docs/assets/banner.png" alt="lsp-server.el: Build language servers in Emacs Lisp" width="880"></p>
+#+html: <p align="center"><strong>Build language servers in Emacs Lisp</strong></p>
+#+html: <p align="center"><a href="https://github.com/conao3/lsp-server.el/actions/workflows/test.yml"><img src="https://github.com/conao3/lsp-server.el/actions/workflows/test.yml/badge.svg?branch=master" alt="CI"></a> <a href="https://elispore.conao3.com/?q=repo:conao3/lsp-server.el"><img src="https://img.shields.io/static/v1?label=elispore&message=lsp-server.el&color=c96442" alt="Elispore"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/conao3/lsp-server.el" alt="License"></a> <a href="lsp-server.el"><img src="https://img.shields.io/badge/Emacs-27.1%2B-7F5AB6" alt="Emacs 27.1+"></a> <a href="https://github.com/conao3/lsp-server.el/stargazers"><img src="https://img.shields.io/github/stars/conao3/lsp-server.el?style=flat" alt="GitHub stars"></a></p>
 #+html: <p align="center"><a href="#installation">Installation</a> | <a href="#usage">Usage</a> | <a href="#license">License</a></p>
 #+html: <h1>lsp-server.el</h1>
 
-An asynchronous Language Server Protocol (LSP) server implementation for Emacs Lisp.
-
-* Overview
-
-lsp-server.el provides an LSP server framework written in Emacs Lisp, enabling you to build language servers that integrate seamlessly with LSP-compatible editors and tools.
-
-** Requirements
-
-- Emacs 26.1 or later
+Build a stdio Language Server Protocol (LSP) server from an Emacs Lisp
+package and use it from clients such as Eglot and VS Code.
+The library handles UTF-8 byte framing, JSON-RPC dispatch and errors, and UTF-16
+document positions.  Your package supplies the language features and declares
+its capabilities.
 
 * Installation
 
-** Using leaf.el
-
-#+begin_src emacs-lisp
-(leaf lsp-server :ensure t)
-#+end_src
-
-** Using package.el
-
-#+begin_src emacs-lisp
-(package-install 'lsp-server)
-#+end_src
-
-** Manual Installation
-
-Clone this repository and add it to your load path:
-
-#+begin_src emacs-lisp
-(add-to-list 'load-path "/path/to/lsp-server.el")
-(require 'lsp-server)
-#+end_src
+Use Emacs 27.1 or later with native JSON support, and Python 3.8 or later for the
+stdio launcher.  Clone the repository and add it to the batch Emacs load path
+with =-L /path/to/lsp-server.el=.  There are no Emacs package dependencies.
 
 * Usage
 
-/Documentation coming soon./
+Configure your LSP client to start this command, replacing the paths with the
+location of your checkout:
+
+#+begin_src shell
+/path/to/lsp-server.el/bin/lsp-server-stdio emacs -Q --batch \
+  -L /path/to/lsp-server.el -l /path/to/lsp-server.el/maint/echo-server.el \
+  -f lsp-server-echo-main
+#+end_src
+
+The example replies to =initialize=, echoes parameters on =$/echo=, and supports
+=shutdown= and =exit=.  Run =make test= to exercise the wire protocol, including
+Japanese text, emoji, and a 1 MiB payload.
+
+To build a server, call =lsp-server-create= and register an =initialize= handler
+and your language methods with =lsp-server-register-method=.  Each handler
+receives the request parameters.  Return its JSON result or send a notification
+with =lsp-server-notify=.  Call =(kill-emacs (lsp-server-run server))= from your
+batch entry point.  The framework handles shutdown and exit.  An optional
+=shutdown= handler can release server resources.
+
+Use =lsp-server-position-to-point= and =lsp-server-point-to-position= for zero-based
+LSP positions in an Emacs buffer with LF line endings.  Use =lsp-server-utf16-length=
+for the length of a range, including characters outside the Basic Multilingual
+Plane.  JSON objects are read as plists, arrays as vectors, =null= as =:null=, and
+=false= as =:json-false=.  Return an empty hash table to write an empty object.
+
+The Python launcher reads byte-framed messages and passes one Base64 record to
+Emacs for each message.  Batch Emacs's line reader otherwise waits for a newline
+that standard LSP clients do not send after the message body.  Requests run
+synchronously, so cancellation and server-initiated requests are outside the
+current API.
 
 * Contributing
 
@@ -71,7 +80,7 @@ make
 git checkout -b feature-name
 
 # Make your changes and run tests
-make test
+make check
 
 # Commit your changes
 git commit -am "Add feature description"

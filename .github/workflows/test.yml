@@ -33,5 +33,4 @@ jobs:
         run: cask install
 
       - name: Run tests
-        run: make test
-        continue-on-error: ${{ matrix.emacs_version == 'snapshot' }}
+        run: make check

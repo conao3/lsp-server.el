@@ -1,11 +1,11 @@
-;;; lsp-server.el --- Server for Language Server Protocol  -*- lexical-binding: t; -*-
+;;; lsp-server.el --- Build language servers in Emacs Lisp  -*- lexical-binding: t; -*-
 
-;;Copyright (C) 2020  Naoya Yamashita
+;; Copyright (C) 2020  Naoya Yamashita
 
 ;; Author: Naoya Yamashita <conao3@gmail.com>
 ;; Version: 0.0.1
-;; Keywords: convenience lsp
-;; Package-Requires: ((emacs "26.1"))
+;; Keywords: tools
+;; Package-Requires: ((emacs "27.1"))
 ;; URL: https://github.com/conao3/lsp-server.el
 
 ;; This program is free software: you can redistribute it and/or modify
@@ -23,16 +23,40 @@
 
 ;;; Commentary:
 
-;; Server for Language Server Protocol (LSP).
+;; Register handlers with `lsp-server-register-method' and call `lsp-server-run'
+;; from batch Emacs.  Launch Emacs through bin/lsp-server-stdio to accept LSP
+;; messages on standard input and return responses on standard output.
 
 
 ;;; Code:
+
+(require 'lsp-server-dispatch)
+(require 'lsp-server-io)
+(require 'lsp-server-position)
 
 (defgroup lsp-server nil
   "Server for Language Server Protocol (LSP)."
   :prefix "lsp-server-"
   :group 'tools
   :link '(url-link :tag "Github" "https://github.com/conao3/lsp-server.el"))
+
+;;;###autoload
+(defun lsp-server-run (server)
+  "Run SERVER in batch Emacs behind the stdio bridge.
+Return the LSP exit status, or zero when the bridge closes its input."
+  (unless noninteractive
+    (user-error "Run lsp-server with batch Emacs"))
+  (unless (and (fboundp 'json-parse-string) (fboundp 'json-serialize))
+    (error "LSP server requires an Emacs build with native JSON support"))
+  (let ((enable-local-variables nil)
+        (enable-local-eval nil)
+        (standard-output #'external-debugging-output)
+        payload)
+    (while (and (not (lsp-server-exit-status server))
+                (setq payload (lsp-server-io-read-message)))
+      (let ((messages (lsp-server-dispatch-message server payload)))
+        (lsp-server-io-write-messages messages (lsp-server-exit-status server))))
+    (or (lsp-server-exit-status server) 0)))
 
 (provide 'lsp-server)
 

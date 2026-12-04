@@ -7,13 +7,14 @@ PACKAGE_NAME := lsp-server
 REPO_NAME    := lsp-server.el
 
 EMACS        ?= emacs
-ELS          := $(shell cask files)
+PYTHON       ?= python3
+ELS          := $(wildcard lsp-server*.el)
 
 GIT_HOOKS    := pre-commit
 
 ##################################################
 
-.PHONY: all git-hook help build test clean
+.PHONY: all git-hook help build lint test check clean
 
 all: git-hook help
 
@@ -40,8 +41,8 @@ help:
 
 ##############################
 
-%.elc: %.el .cask
-	cask exec $(EMACS) -Q --batch -f batch-byte-compile $<
+%.elc: %.el
+	$(EMACS) -Q --batch -L . --eval '(setq byte-compile-error-on-warn t)' -f batch-byte-compile $<
 
 .cask: Cask
 	cask install
@@ -51,8 +52,16 @@ help:
 
 build: $(ELS:%.el=%.elc)
 
-test: build
-	cask exec $(EMACS) -Q --batch -L . -l $(PACKAGE_NAME)-tests.el -f cort-test-run
+lsp-server.elc: lsp-server-dispatch.elc lsp-server-io.elc lsp-server-position.elc
+
+lint:
+	$(EMACS) -Q --batch -l test/checkdoc.el $(ELS) maint/echo-server.el test/lsp-server-tests.el
+
+test: build .cask
+	cask exec $(EMACS) -Q --batch -L . -l test/$(PACKAGE_NAME)-tests.el -f cort-test-run
+	EMACS="$(EMACS)" $(PYTHON) test/test_stdio.py
+
+check: lint test
 
 clean:
 	rm -rf $(ELS:%.el=%.elc) .cask

@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""Run a batch Emacs language server behind LSP byte framing."""
+
+import base64
+import json
+import signal
+import subprocess
+import sys
+
+
+def read_message(stream):
+    length = None
+    header_size = 0
+    while True:
+        line = stream.readline(8193)
+        if not line and header_size == 0:
+            return None
+        header_size += len(line)
+        if header_size > 8192 or not line.endswith(b"\r\n"):
+            raise ValueError("invalid LSP headers")
+        if line == b"\r\n":
+            break
+        name, value = line[:-2].split(b":", 1)
+        if name.lower() == b"content-length":
+            value = value.strip(b" \t")
+            if length is not None or not value.isdigit() or len(value) > 10:
+                raise ValueError("invalid LSP Content-Length")
+            length = int(value)
+
+    if length is None or length > 64 * 1024 * 1024:
+        raise ValueError("missing or oversized LSP Content-Length")
+    body = stream.read(length)
+    if len(body) != length:
+        raise EOFError("incomplete LSP body")
+    return body
+
+
+def write_message(stream, message):
+    payload = json.dumps(message, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    stream.write(f"Content-Length: {len(payload)}\r\n\r\n".encode("ascii"))
+    stream.write(payload)
+    stream.flush()
+
+
+def serve(command, source, destination):
+    with subprocess.Popen(
+        command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    ) as server:
+        try:
+            while (body := read_message(source)) is not None:
+                server.stdin.write(base64.b64encode(body) + b"\n")
+                server.stdin.flush()
+                reply = server.stdout.readline()
+                if not reply:
+                    return server.wait(timeout=5) or 1
+                messages, exit_status = json.loads(reply)
+                for message in messages:
+                    write_message(destination, message)
+                if exit_status is not None:
+                    return server.wait(timeout=5)
+        finally:
+            if server.stdin and not server.stdin.closed:
+                try:
+                    server.stdin.close()
+                except BrokenPipeError:
+                    pass
+            try:
+                server.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                server.terminate()
+                try:
+                    server.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    server.kill()
+                    server.wait()
+        return server.returncode
+
+
+def interrupted(signum, _frame):
+    raise SystemExit(128 + signum)
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit("Usage: lsp-server-stdio EMACS --batch ...")
+    signal.signal(signal.SIGTERM, interrupted)
+    signal.signal(signal.SIGHUP, interrupted)
+    try:
+        return serve(sys.argv[1:], sys.stdin.buffer, sys.stdout.buffer)
+    except (EOFError, OSError, ValueError, subprocess.TimeoutExpired) as error:
+        sys.exit(f"lsp-server-stdio: {error}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
