@@ -95,6 +95,26 @@ class StdioTest(unittest.TestCase):
         self.send(request("exit"))
         self.assertEqual(self.server.wait(timeout=5), 0)
 
+    def test_parameter_structure(self):
+        self.send(request("initialize", "bad", 42))
+        reply = self.receive()
+        self.assertEqual(reply["id"], "bad")
+        self.assertEqual(reply["error"]["code"], -32602)
+        self.send(request("initialize", "init", {}))
+        self.assertIn("capabilities", self.receive()["result"])
+
+        self.send(frame(b'{"jsonrpc":"2.0","method":"$/echo","id":0,"params":null}'))
+        reply = self.receive()
+        self.assertEqual(reply["id"], 0)
+        self.assertEqual(reply["error"]["code"], -32602)
+
+        self.send(request("$/notify", params=False) + request("$/notify", params=[1]))
+        self.assertEqual(self.receive(), {
+            "jsonrpc": "2.0", "method": "$/received", "params": [1],
+        })
+        self.send(request("$/echo", 1, []))
+        self.assertEqual(self.receive()["result"], [])
+
     def test_exit_without_shutdown(self):
         self.send(request("exit"))
         self.assertEqual(self.server.wait(timeout=5), 1)

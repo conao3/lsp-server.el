@@ -21,9 +21,10 @@
 
 (defun lsp-server-register-method (server method handler)
   "Register HANDLER for METHOD on SERVER.
-HANDLER takes the params plist and returns a JSON-serializable result for
-a request.  Use :null for JSON null, :json-false for false, [] for an empty
-array, and an empty hash table for an empty object."
+HANDLER takes parameters as a plist or vector and returns a
+JSON-serializable result for a request.  Use :null for JSON null,
+:json-false for false, [] for an empty array, and an empty hash table
+for an empty object."
   (puthash method handler (lsp-server-methods server)))
 
 (defun lsp-server-notify (method params)
@@ -83,6 +84,9 @@ array, and an empty hash table for an empty object."
      ((not (and object (equal (plist-get request :jsonrpc) "2.0")
                 (stringp method) (or (not request-p) valid-id)))
       (list (lsp-server--error :null -32600 "Invalid request")))
+     ((not (or (listp params) (vectorp params)))
+      (when request-p
+        (list (lsp-server--error id -32602 "Invalid params"))))
      (t
       (condition-case err
           (let* ((response

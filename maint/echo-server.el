@@ -18,6 +18,8 @@
                            (list :capabilities (make-hash-table))))
     (lsp-server-register-method server "$/echo" #'identity)
     (lsp-server-register-method
+     server "$/notify" (lambda (params) (lsp-server-notify "$/received" params)))
+    (lsp-server-register-method
      server "$/fail" (lambda (_params) (error "Example handler failure")))
     (kill-emacs (lsp-server-run server))))
 
