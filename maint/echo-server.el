@@ -18,6 +18,10 @@
                            (list :capabilities (make-hash-table))))
     (lsp-server-register-method server "$/echo" #'identity)
     (lsp-server-register-method
+     server "$/error" (lambda (_params)
+                        (lsp-server-signal-error -32602 "Missing text"
+                                                 '(:field "text"))))
+    (lsp-server-register-method
      server "$/notify" (lambda (params) (lsp-server-notify "$/received" params)))
     (lsp-server-register-method
      server "$/fail" (lambda (_params) (error "Example handler failure")))

@@ -31,27 +31,49 @@ location of your checkout:
 #+end_src
 
 The example replies to =initialize=, echoes parameters on =$/echo=, and supports
-=shutdown= and =exit=.  Run =make test= to exercise the wire protocol, including
+=shutdown= and =exit=.  Run =make check= to exercise the wire protocol, including
 Japanese text, emoji, and a 1 MiB payload.
 
 To build a server, call =lsp-server-create= and register an =initialize= handler
 and your language methods with =lsp-server-register-method=.  Each handler
-receives the request parameters.  Return its JSON result or send a notification
-with =lsp-server-notify=.  Call =(kill-emacs (lsp-server-run server))= from your
-batch entry point.  The framework handles shutdown and exit.  An optional
-=shutdown= handler can release server resources.
+receives one argument: a plist for an object, a vector for an array, or =nil=
+when parameters are omitted or an empty object.  JSON =null= within parameters
+is read as =:null= and =false= as =:json-false=.  Return an empty hash table to
+write an empty object, =[]= to write an empty array, or =:null= to write null.
+
+Return a JSON result or call =lsp-server-signal-error= to return a specific
+JSON-RPC error with optional data.  For example:
+
+#+begin_src emacs-lisp
+(lsp-server-signal-error -32602 "Missing text" '(:field "text"))
+#+end_src
+
+Unexpected errors are logged to standard error; the client gets a generic
+internal error rather than the server's diagnostics.  Notifications never get
+a response.  A handler may queue outgoing notifications with =lsp-server-notify=.
+They are sent in order if the handler succeeds.  Notifications queued by
+=initialize= follow its response.
+
+Call =(kill-emacs (lsp-server-run server))= from your batch entry point.
+The framework allows requests after successful initialization and stops
+handling them after shutdown.  You can register a =shutdown= handler to
+release server resources.  An =exit= notification exits with status 0 after
+successful shutdown or 1 otherwise.
 
 Use =lsp-server-position-to-point= and =lsp-server-point-to-position= for zero-based
-LSP positions in an Emacs buffer with LF line endings.  Use =lsp-server-utf16-length=
-for the length of a range, including characters outside the Basic Multilingual
-Plane.  JSON objects are read as plists, arrays as vectors, =null= as =:null=, and
-=false= as =:json-false=.  Return an empty hash table to write an empty object.
+LSP positions in an Emacs buffer with LF line endings.  Both default to UTF-16;
+pass ="utf-8"= or ="utf-32"= as the second argument if your =initialize= handler
+negotiated that encoding with the client and returned it as the server's
+=positionEncoding= capability.  A position past the end of a line or buffer
+is clamped; a position inside a character signals an error.  Use
+=lsp-server-utf16-length= for the UTF-16 code unit count of a buffer range.
 
 The Python launcher reads byte-framed messages and passes one Base64 record to
 Emacs for each message.  Batch Emacs's line reader otherwise waits for a newline
-that standard LSP clients do not send after the message body.  Requests run
-synchronously, so cancellation and server-initiated requests are outside the
-current API.
+that standard LSP clients do not send after the message body.  The bridge
+accepts UTF-8 payloads with up to 64 MiB of body and 8 KiB of headers per
+message.  Requests run synchronously; JSON-RPC batching, cancellation, and
+server-initiated requests are outside the current API.
 
 * Contributing
 
@@ -68,6 +90,14 @@ brew install cask
 # Manual installation
 git clone https://github.com/cask/cask ~/.cask
 export PATH="$HOME/.cask/bin:$PATH"
+#+end_src
+
+If you already have local copies of [[https://github.com/conao3/cort.el][Cort]]
+and its [[https://github.com/rejeep/ansi][ansi dependency]], run the same checks
+offline without Cask:
+
+#+begin_src shell
+EMACSLOADPATH="/path/to/ansi:" make check CORT_DIR="/path/to/cort.el"
 #+end_src
 
 ** Development Workflow

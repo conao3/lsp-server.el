@@ -8,9 +8,17 @@ REPO_NAME    := lsp-server.el
 
 EMACS        ?= emacs
 PYTHON       ?= python3
+CORT_DIR     ?=
 ELS          := $(wildcard lsp-server*.el)
 
 GIT_HOOKS    := pre-commit
+
+ifeq ($(strip $(CORT_DIR)),)
+TEST_DEPS    := .cask
+TEST_EMACS   := cask exec $(EMACS) -Q --batch
+else
+TEST_EMACS   := $(EMACS) -Q --batch --eval '(setq load-prefer-newer t)' -L "$(CORT_DIR)"
+endif
 
 ##################################################
 
@@ -35,7 +43,7 @@ help:
 	$(info ========)
 	$(info   - make clean    # Clean compiled files)
 	$(info )
-	$(info This Makefile required `cask`)
+	$(info Unit tests use Cask, or set CORT_DIR to a local cort checkout.)
 	$(info See https://github.com/$(REPO_USER)/$(REPO_NAME)#contribution)
 	$(info )
 
@@ -57,8 +65,8 @@ lsp-server.elc: lsp-server-dispatch.elc lsp-server-io.elc lsp-server-position.el
 lint:
 	$(EMACS) -Q --batch -l test/checkdoc.el $(ELS) maint/echo-server.el test/lsp-server-tests.el
 
-test: build .cask
-	cask exec $(EMACS) -Q --batch -L . -l test/$(PACKAGE_NAME)-tests.el -f cort-test-run
+test: build $(TEST_DEPS)
+	$(TEST_EMACS) -L . -l test/$(PACKAGE_NAME)-tests.el -f cort-test-run
 	EMACS="$(EMACS)" $(PYTHON) test/test_stdio.py
 
 check: lint test

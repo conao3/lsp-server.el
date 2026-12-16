@@ -32,6 +32,21 @@ for an empty object."
   (push (list :jsonrpc "2.0" :method method :params params)
         lsp-server--notifications))
 
+(define-error 'lsp-server-response-error "LSP handler rejected request")
+
+(cl-defun lsp-server-signal-error (code message &optional (data nil data-p))
+  "Stop the current handler with a JSON-RPC error.
+CODE is an integer and MESSAGE is a client-facing string.  If
+supplied, DATA must be JSON-serializable.  A notification never
+receives an error response."
+  (unless (and (integerp code) (stringp message))
+    (error "JSON-RPC error requires an integer code and a string message"))
+  (let ((detail (list :code code :message message)))
+    (when data-p
+      (setq detail (append detail (list :data data))))
+    (ignore (json-serialize detail :null-object :null :false-object :json-false))
+    (signal 'lsp-server-response-error (list detail))))
+
 (defun lsp-server--error (id code message)
   "Create a JSON-RPC error response with ID, CODE and MESSAGE."
   (list :jsonrpc "2.0" :id id :error (list :code code :message message)))
@@ -47,16 +62,9 @@ for an empty object."
       (lsp-server--error id -32600 "Invalid request for server state"))
      ((equal method "shutdown")
       (when handler (funcall handler params))
-      (setf (lsp-server-state server) 'shutdown)
       (list :jsonrpc "2.0" :id id :result :null))
      (handler
-      (let* ((reply (list :jsonrpc "2.0" :id id :result
-                          (funcall handler params))))
-        ;; Validate the result before changing lifecycle state.
-        (ignore (json-serialize reply :null-object :null :false-object :json-false))
-        (when (equal method "initialize")
-          (setf (lsp-server-state server) 'running))
-        reply))
+      (list :jsonrpc "2.0" :id id :result (funcall handler params)))
      (t (lsp-server--error id -32601 "Method not found")))))
 
 (defun lsp-server--handle-notification (server method handler params)
@@ -92,12 +100,24 @@ for an empty object."
           (let* ((response
                   (if request-p
                       (lsp-server--handle-request server method handler id params)
-                    (lsp-server--handle-notification server method handler params))))
-            (when lsp-server--notifications
-              (ignore (json-serialize (vconcat lsp-server--notifications)
+                    (lsp-server--handle-notification server method handler params)))
+                 (notifications (nreverse lsp-server--notifications))
+                 (messages
+                  (if (and response (equal method "initialize"))
+                      (cons response notifications)
+                    (nconc notifications (when response (list response))))))
+            (when messages
+              (ignore (json-serialize (vconcat messages)
                                       :null-object :null :false-object :json-false)))
-            (nconc (nreverse lsp-server--notifications)
-                   (when response (list response))))
+            ;; A failed handler or output must not commit a lifecycle change.
+            (when (and response (plist-member response :result))
+              (pcase method
+                ("initialize" (setf (lsp-server-state server) 'running))
+                ("shutdown" (setf (lsp-server-state server) 'shutdown))))
+            messages)
+        (lsp-server-response-error
+         (when request-p
+           (list (list :jsonrpc "2.0" :id id :error (cadr err)))))
         (error
          (message "lsp-server: %s: %s" method (error-message-string err))
          (when request-p
@@ -107,7 +127,9 @@ for an empty object."
   "Dispatch UTF-8 JSON PAYLOAD on SERVER and return outgoing messages."
   (let ((text (decode-coding-string payload 'utf-8-unix)))
     (condition-case nil
-        (if (cl-some (lambda (char) (> char #x10ffff)) text)
+        (if (cl-some (lambda (char)
+                       (or (> char #x10ffff) (<= #xd800 char #xdfff)))
+                     text)
             (list (lsp-server--error :null -32700 "Parse error"))
           (lsp-server--dispatch
            server

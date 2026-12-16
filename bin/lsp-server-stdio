@@ -11,35 +11,61 @@ import subprocess
 import sys
 
 
+MAX_HEADER_BYTES = 8192
+MAX_BODY_BYTES = 64 * 1024 * 1024
+
+
+def read_exactly(stream, length):
+    """Read exactly LENGTH bytes from a blocking binary stream."""
+    body = stream.read(length)
+    if len(body) == length:
+        return body
+    chunks = bytearray(body)
+    while len(chunks) < length:
+        part = stream.read(length - len(chunks))
+        if not part:
+            raise EOFError("incomplete LSP body")
+        chunks.extend(part)
+    return bytes(chunks)
+
+
 def read_message(stream):
+    """Read a framed body, or return None at EOF between messages."""
     length = None
     header_size = 0
     while True:
-        line = stream.readline(8193)
+        line = stream.readline(MAX_HEADER_BYTES - header_size + 1)
         if not line and header_size == 0:
             return None
         header_size += len(line)
-        if header_size > 8192 or not line.endswith(b"\r\n"):
+        if header_size > MAX_HEADER_BYTES or not line.endswith(b"\r\n"):
             raise ValueError("invalid LSP headers")
         if line == b"\r\n":
             break
-        name, value = line[:-2].split(b":", 1)
+        name, separator, value = line[:-2].partition(b":")
+        if not separator or not name or not all(33 <= ch <= 126 for ch in name):
+            raise ValueError("invalid LSP header field")
         if name.lower() == b"content-length":
             value = value.strip(b" \t")
-            if length is not None or not value.isdigit() or len(value) > 10:
+            if length is not None or not value.isdigit():
                 raise ValueError("invalid LSP Content-Length")
-            length = int(value)
+            digits = value.lstrip(b"0") or b"0"
+            if len(digits) > len(str(MAX_BODY_BYTES)):
+                raise ValueError("oversized LSP Content-Length")
+            length = int(digits)
+            if length > MAX_BODY_BYTES:
+                raise ValueError("oversized LSP Content-Length")
 
-    if length is None or length > 64 * 1024 * 1024:
-        raise ValueError("missing or oversized LSP Content-Length")
-    body = stream.read(length)
-    if len(body) != length:
-        raise EOFError("incomplete LSP body")
-    return body
+    if length is None:
+        raise ValueError("missing LSP Content-Length")
+    return read_exactly(stream, length)
 
 
 def write_message(stream, message):
-    payload = json.dumps(message, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    """Write one JSON message with a UTF-8 byte count."""
+    payload = json.dumps(
+        message, ensure_ascii=False, allow_nan=False, separators=(",", ":"),
+    ).encode("utf-8")
     stream.write(f"Content-Length: {len(payload)}\r\n\r\n".encode("ascii"))
     stream.write(payload)
     stream.flush()
