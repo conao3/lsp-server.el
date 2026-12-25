@@ -184,7 +184,25 @@
           (let ((messages (lsp-server-dispatch-message server payload)))
             (list (plist-get (car messages) :id)
                   (lsp-server-test--error-code messages))))
-        '("{" "{}" "[]" "{\"jsonrpc\":\"1.0\",\"method\":\"example\",\"id\":0}")))
-     '((:null -32700) (:null -32600) (:null -32600) (:null -32600)))))
+        '("{" "{}" "[]" "{\"jsonrpc\":\"1.0\",\"method\":\"example\",\"id\":0}"
+          "{\"method\":\"\0\"}")))
+     '((:null -32700) (:null -32600) (:null -32600) (:null -32600)
+       (:null -32700)))))
+
+(cort-deftest lsp-server-null-params-without-parameters
+  '((:equal
+     (let ((server (lsp-server-create))
+           (received 'unset))
+       (lsp-server-register-method server "initialize" (lambda (_) :null))
+       (lsp-server-register-method
+        server "shutdown" (lambda (params) (setq received params)))
+       (lsp-server-test--dispatch server "initialize" :id 0)
+       (let* ((invalid (lsp-server-test--dispatch server "shutdown" :id 1 :params 42))
+              (shutdown (lsp-server-test--dispatch
+                         server "shutdown" :id 2 :params :null)))
+         (lsp-server-test--dispatch server "exit" :params :null)
+         (list (lsp-server-test--error-code invalid)
+               shutdown received (lsp-server-exit-status server))))
+     '(-32602 ((:jsonrpc "2.0" :id 2 :result :null)) nil 0))))
 
 ;;; lsp-server-tests.el ends here

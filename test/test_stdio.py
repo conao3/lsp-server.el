@@ -174,6 +174,19 @@ class StdioTest(unittest.TestCase):
         self.assertEqual(self.server.wait(timeout=5), 0)
         self.assertEqual(self.server.stdout.read(), b"")
 
+    def test_raw_nul_is_a_recoverable_parse_error(self):
+        self.send(frame(b'{"method":"\x00"}') + request("initialize", 1))
+        self.assertEqual(self.receive()["error"]["code"], -32700)
+        self.assertEqual(self.receive()["result"], {"capabilities": {}})
+
+    def test_null_params_shutdown_and_exit(self):
+        self.send(request("initialize", 1))
+        self.receive()
+        self.send(frame(b'{"jsonrpc":"2.0","method":"shutdown","params":null,"id":2}\n')
+                  + frame(b'{"jsonrpc":"2.0","method":"exit","params":null}\n'))
+        self.assertEqual(self.receive(), {"jsonrpc": "2.0", "id": 2, "result": None})
+        self.assertEqual(self.server.wait(timeout=5), 0)
+
     def test_exit_without_shutdown(self):
         self.send(request("exit"))
         self.assertEqual(self.server.wait(timeout=5), 1)

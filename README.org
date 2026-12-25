@@ -37,7 +37,8 @@ Japanese text, emoji, and a 1 MiB payload.
 To build a server, call =lsp-server-create= and register an =initialize= handler
 and your language methods with =lsp-server-register-method=.  Each handler
 receives one argument: a plist for an object, a vector for an array, or =nil=
-when parameters are omitted or an empty object.  JSON =null= within parameters
+when parameters are omitted or an empty object.  =shutdown= and =exit= also accept
+=null= parameters, which clients such as lsp-mode send.  JSON =null= within parameters
 is read as =:null= and =false= as =:json-false=.  Return an empty hash table to
 write an empty object, =[]= to write an empty array, or =:null= to write null.
 

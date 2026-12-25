@@ -86,6 +86,10 @@ receives an error response."
          (id (and request-p (plist-get request :id)))
          (valid-id (or (stringp id) (integerp id) (eq id :null)))
          (params (and object (plist-get request :params)))
+         ;; Some clients send null for these methods, which take no parameters.
+         (params (unless (and (eq params :null)
+                              (member method '("shutdown" "exit")))
+                   params))
          (handler (gethash method (lsp-server-methods server)))
          lsp-server--notifications)
     (cond
@@ -128,7 +132,8 @@ receives an error response."
   (let ((text (decode-coding-string payload 'utf-8-unix)))
     (condition-case nil
         (if (cl-some (lambda (char)
-                       (or (> char #x10ffff) (<= #xd800 char #xdfff)))
+                       ;; Emacs 29 and older signal a non-JSON error for a raw NUL.
+                       (or (= char 0) (> char #x10ffff) (<= #xd800 char #xdfff)))
                      text)
             (list (lsp-server--error :null -32700 "Parse error"))
           (lsp-server--dispatch
