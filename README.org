@@ -15,8 +15,8 @@ its capabilities.
 
 * Installation
 
-Use Emacs 27.1 or later with native JSON support, and Python 3.8 or later for the
-stdio launcher.  Clone the repository and add it to the batch Emacs load path
+Use Emacs 27.1 or later with native JSON support on a Unix system with
+=/dev/stdin=.  Clone the repository and add it to the batch Emacs load path
 with =-L /path/to/lsp-server.el=.  There are no Emacs package dependencies.
 
 * Usage
@@ -25,7 +25,7 @@ Configure your LSP client to start this command, replacing the paths with the
 location of your checkout:
 
 #+begin_src shell
-/path/to/lsp-server.el/bin/lsp-server-stdio emacs -Q --batch \
+emacs -Q --batch \
   -L /path/to/lsp-server.el -l /path/to/lsp-server.el/maint/echo-server.el \
   -f lsp-server-echo-main
 #+end_src
@@ -34,23 +34,47 @@ The example replies to =initialize=, echoes parameters on =$/echo=, and supports
 =shutdown= and =exit=.  Run =make check= to exercise the wire protocol, including
 Japanese text, emoji, and a 1 MiB payload.
 
-To build a server, call =lsp-server-create= and register an =initialize= handler
-and your language methods with =lsp-server-register-method=.  Each handler
-receives one argument: a plist for an object, a vector for an array, or =nil=
-when parameters are omitted or an empty object.  =shutdown= and =exit= also accept
+Create one server per connection.  Declare capabilities by their LSP names
+and register handlers before starting the server.
+
+#+begin_src emacs-lisp
+(require 'lsp-server)
+
+(defun my-server-main ()
+  (let ((server (lsp-server-create)))
+    (lsp-server-declare-capability server "hoverProvider" t)
+    (lsp-server-defmethod server "textDocument/hover" (params)
+      (let ((uri (plist-get (plist-get params :textDocument) :uri)))
+        (unless uri
+          (lsp-server-signal-error lsp-server-error-invalid-params "Missing URI"))
+        (list :contents uri)))
+    (lsp-server-register-notification
+     server "initialized" (lambda (_) (message "Ready")))
+    (kill-emacs (lsp-server-run server))))
+#+end_src
+
+The default =initialize= response includes the declared capabilities.
+A custom =initialize= handler supplies the entire result and can use
+=(lsp-server-capabilities server)= to include the declarations.
+
+=lsp-server-defmethod= and =lsp-server-register-method= handle both requests and
+notifications.  Use =lsp-server-register-request= or
+=lsp-server-register-notification= to register them independently.
+Each handler receives one argument, a plist for an object, a vector for an array,
+or =nil= when parameters are omitted or an empty object.  =shutdown= and =exit= also accept
 =null= parameters, which clients such as lsp-mode send.  JSON =null= within parameters
 is read as =:null= and =false= as =:json-false=.  Return an empty hash table to
 write an empty object, =[]= to write an empty array, or =:null= to write null.
 
 Return a JSON result or call =lsp-server-signal-error= to return a specific
-JSON-RPC error with optional data.  For example:
+JSON-RPC error with optional data.  For example, a handler can report a missing field.
 
 #+begin_src emacs-lisp
-(lsp-server-signal-error -32602 "Missing text" '(:field "text"))
+(lsp-server-signal-error lsp-server-error-invalid-params "Missing text" '(:field "text"))
 #+end_src
 
-Unexpected errors are logged to standard error; the client gets a generic
-internal error rather than the server's diagnostics.  Notifications never get
+Unexpected errors are logged to standard error.  The client gets a generic
+internal error.  Notifications never get
 a response.  A handler may queue outgoing notifications with =lsp-server-notify=.
 They are sent in order if the handler succeeds.  Notifications queued by
 =initialize= follow its response.
@@ -58,8 +82,8 @@ They are sent in order if the handler succeeds.  Notifications queued by
 Call =(kill-emacs (lsp-server-run server))= from your batch entry point.
 The framework allows requests after successful initialization and stops
 handling them after shutdown.  You can register a =shutdown= handler to
-release server resources.  An =exit= notification exits with status 0 after
-successful shutdown or 1 otherwise.
+release server resources.  An =exit= notification runs the registered exit
+handler and exits with status 0 after successful shutdown or 1 otherwise.
 
 Use =lsp-server-position-to-point= and =lsp-server-point-to-position= for zero-based
 LSP positions in an Emacs buffer with LF line endings.  Both default to UTF-16;
@@ -69,12 +93,14 @@ negotiated that encoding with the client and returned it as the server's
 is clamped; a position inside a character signals an error.  Use
 =lsp-server-utf16-length= for the UTF-16 code unit count of a buffer range.
 
-The Python launcher reads byte-framed messages and passes one Base64 record to
-Emacs for each message.  Batch Emacs's line reader otherwise waits for a newline
-that standard LSP clients do not send after the message body.  The bridge
-accepts UTF-8 payloads with up to 64 MiB of body and 8 KiB of headers per
-message.  Requests run synchronously; JSON-RPC batching, cancellation, and
-server-initiated requests are outside the current API.
+Batch Emacs reads binary frames from a pipe or redirected file.
+Each message has up to 8 KiB of CRLF-terminated headers, a blank line,
+and exactly =Content-Length= bytes of UTF-8 JSON (up to 64 MiB).
+Malformed framing ends the session with status 1.  Invalid JSON produces
+a parse error and the server continues at the next frame.  Clients can
+pipeline multiple requests.  Handlers run synchronously in input order.
+JSON-RPC batching, cancellation, and server-initiated requests are outside
+the current API.
 
 * Contributing
 

@@ -24,8 +24,7 @@
 ;;; Commentary:
 
 ;; Register handlers with `lsp-server-register-method' and call `lsp-server-run'
-;; from batch Emacs.  Launch Emacs through bin/lsp-server-stdio to accept LSP
-;; messages on standard input and return responses on standard output.
+;; from batch Emacs to exchange framed messages over standard I/O.
 
 
 ;;; Code:
@@ -42,8 +41,8 @@
 
 ;;;###autoload
 (defun lsp-server-run (server)
-  "Run SERVER in batch Emacs behind the stdio bridge.
-Return the LSP exit status, or zero when the bridge closes its input."
+  "Run SERVER in batch Emacs over standard I/O.
+Return the LSP exit status, zero at clean EOF, or one on framing errors."
   (unless noninteractive
     (user-error "Run lsp-server with batch Emacs"))
   (unless (and (fboundp 'json-parse-string) (fboundp 'json-serialize))
@@ -51,12 +50,18 @@ Return the LSP exit status, or zero when the bridge closes its input."
   (let ((enable-local-variables nil)
         (enable-local-eval nil)
         (standard-output #'external-debugging-output)
+        (lsp-server-io--offset (when (file-regular-p "/dev/stdin") 0))
         payload)
-    (while (and (not (lsp-server-exit-status server))
-                (setq payload (lsp-server-io-read-message)))
-      (let ((messages (lsp-server-dispatch-message server payload)))
-        (lsp-server-io-write-messages messages (lsp-server-exit-status server))))
-    (or (lsp-server-exit-status server) 0)))
+    (condition-case err
+        (progn
+          (while (and (not (lsp-server-exit-status server))
+                      (setq payload (lsp-server-io-read-message)))
+            (lsp-server-io-write-messages
+             (lsp-server-dispatch-message server payload)))
+          (or (lsp-server-exit-status server) 0))
+      ((lsp-server-framing-error file-error)
+       (message "lsp-server: %s" (error-message-string err))
+       1))))
 
 (provide 'lsp-server)
 

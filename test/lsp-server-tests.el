@@ -205,4 +205,28 @@
                shutdown received (lsp-server-exit-status server))))
      '(-32602 ((:jsonrpc "2.0" :id 2 :result :null)) nil 0))))
 
+(cort-deftest lsp-server-registration
+  '((:equal
+     (let ((server (lsp-server-create))
+           events)
+       (lsp-server-declare-capability server "hoverProvider" t)
+       (lsp-server-register-request server "example" #'identity)
+       (lsp-server-register-notification
+        server "example" (lambda (params) (push params events)))
+       (lsp-server-defmethod server "shutdown" (params)
+         (push (list 'shutdown params) events))
+       (lsp-server-defmethod server "exit" (params)
+         (push (list 'exit params) events))
+       (let* ((init (car (lsp-server-test--dispatch server "initialize" :id 0)))
+              (caps (plist-get (plist-get init :result) :capabilities))
+              (reply (lsp-server-test--dispatch server "example" :id 1 :params [1])))
+         (lsp-server-test--dispatch server "example" :params [2])
+         (lsp-server-test--dispatch server "shutdown" :id 2 :params :null)
+         (lsp-server-test--dispatch server "exit" :params :null)
+         (list (gethash "hoverProvider" caps)
+               (hash-table-count (lsp-server-capabilities (lsp-server-create)))
+               (plist-get (car reply) :result)
+               (nreverse events) (lsp-server-exit-status server))))
+     '(t 0 [1] ([2] (shutdown nil) (exit nil)) 0))))
+
 ;;; lsp-server-tests.el ends here

@@ -13,18 +13,14 @@
 (defun lsp-server-echo-main ()
   "Run the example server in batch Emacs."
   (let ((server (lsp-server-create)))
-    (lsp-server-register-method
-     server "initialize" (lambda (_params)
-                           (list :capabilities (make-hash-table))))
-    (lsp-server-register-method server "$/echo" #'identity)
-    (lsp-server-register-method
-     server "$/error" (lambda (_params)
-                        (lsp-server-signal-error -32602 "Missing text"
-                                                 '(:field "text"))))
-    (lsp-server-register-method
+    (lsp-server-register-request server "$/echo" #'identity)
+    (lsp-server-defmethod server "$/error" (_params)
+      (lsp-server-signal-error lsp-server-error-invalid-params
+                               "Missing text" '(:field "text")))
+    (lsp-server-register-notification
      server "$/notify" (lambda (params) (lsp-server-notify "$/received" params)))
-    (lsp-server-register-method
-     server "$/fail" (lambda (_params) (error "Example handler failure")))
+    (lsp-server-defmethod server "$/fail" (_params)
+      (error "Example handler failure"))
     (kill-emacs (lsp-server-run server))))
 
 (provide 'lsp-server-echo)

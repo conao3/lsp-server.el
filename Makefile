@@ -7,7 +7,6 @@ PACKAGE_NAME := lsp-server
 REPO_NAME    := lsp-server.el
 
 EMACS        ?= emacs
-PYTHON       ?= python3
 CORT_DIR     ?=
 ELS          := $(wildcard lsp-server*.el)
 
@@ -63,11 +62,11 @@ build: $(ELS:%.el=%.elc)
 lsp-server.elc: lsp-server-dispatch.elc lsp-server-io.elc lsp-server-position.elc
 
 lint:
-	$(EMACS) -Q --batch -l test/checkdoc.el $(ELS) maint/echo-server.el test/lsp-server-tests.el
+	$(EMACS) -Q --batch -l test/checkdoc.el $(ELS) maint/echo-server.el test/lsp-server-tests.el test/stdio.el
 
 test: build $(TEST_DEPS)
 	$(TEST_EMACS) -L . -l test/$(PACKAGE_NAME)-tests.el -f cort-test-run
-	EMACS="$(EMACS)" $(PYTHON) test/test_stdio.py
+	EMACS="$(EMACS)" $(EMACS) -Q --batch -L . -l test/stdio.el -f ert-run-tests-batch-and-exit
 
 check: lint test
 
