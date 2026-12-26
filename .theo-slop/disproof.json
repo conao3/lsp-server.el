@@ -1,0 +1,45 @@
+{
+  "stage": 2,
+  "base": "4834b76a2a0297f2c19ec298ba5a33ec83da2c5c",
+  "auditor_commit": "e16f2b075d687b58f498054ba312632bbb710b5d",
+  "counts": {
+    "survived": 3,
+    "disproved": 1,
+    "vetoed": 0
+  },
+  "findings": [
+    {
+      "id": "A1",
+      "source": "audit.json",
+      "location": "lsp-server-dispatch.el:125-166",
+      "verdict": "survived",
+      "evidence": "Null, -2147483649 and 2147483648 each reached both registered lifecycle handlers and changed state. False yielded -32600 with zero calls. LSP 3.17 restricts request IDs to strings or signed 32-bit integers.",
+      "scope": "Validate present request IDs only. Preserve absent IDs, null error IDs, null params on shutdown/exit, string IDs and both inclusive endpoints."
+    },
+    {
+      "id": "A2",
+      "source": "audit.json",
+      "location": "test/stdio.el:70-79,93-94",
+      "verdict": "survived",
+      "evidence": "Tracing the pipeline alone recorded sends of 7 and 66 bytes with zero accept-process-output calls before either. A delayed delivery of a premature correct reply can satisfy the second comparison.",
+      "scope": "Test assertion gap only. Check the eighth byte request in a controlled reader. Retain live pipeline, short reads, timeouts and output waits. Add no sleep."
+    },
+    {
+      "id": "UTF32",
+      "source": "10wh.md",
+      "location": "lsp-server-position.el:76-85",
+      "verdict": "survived",
+      "evidence": "Alternating ten paired batches on Emacs 30.1, baseline above 11 ms and trial below 0.82 us per call in every pair. All 48 small cases and the long query matched.",
+      "scope": "Only the UTF-32 loop after validation and line lookup. Clamp before addition. No general server speedup claimed."
+    },
+    {
+      "id": "CI1",
+      "source": "ci-wins.md",
+      "location": ".github/workflows/test.yml and Makefile",
+      "verdict": "disproved",
+      "evidence": "Recomputed median paired build saving of 87.6130685 ms per job. Even six times that is below one second.",
+      "scope": "Reject workflow churn. No lock change."
+    }
+  ],
+  "workflow_actions_lock_needed": false
+}
