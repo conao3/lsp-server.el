@@ -76,10 +76,12 @@ for negative coordinates or an offset in the middle of a character."
         (if (or (> line (buffer-size)) (/= (forward-line line) 0))
             (point-max)
           (let ((end (line-end-position)))
-            (while (and (> remaining 0) (< (point) end))
-              (setq remaining
-                    (- remaining (lsp-server--position-width (char-after) encoding)))
-              (forward-char))
+            (if (equal encoding "utf-32")
+                (goto-char (+ (point) (min remaining (- end (point)))))
+              (while (and (> remaining 0) (< (point) end))
+                (setq remaining
+                      (- remaining (lsp-server--position-width (char-after) encoding)))
+                (forward-char)))
             (when (< remaining 0)
               (error "LSP position splits a character (%s): %S" encoding position))
             (point)))))))

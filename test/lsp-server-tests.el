@@ -83,6 +83,17 @@
        (list (lsp-server-point-to-position 3)
              (lsp-server-position-to-point '(:line 0 :character 3))))
      '((:line 0 :character 3) 3))
+    (:equal
+     (with-temp-buffer
+       (insert "日🌱x\n\nend")
+       (put-text-property 2 4 'field 'text)
+       (narrow-to-region 2 3)
+       (mapcar (lambda (place)
+                 (lsp-server-position-to-point
+                  (list :line (car place) :character (cdr place)) "utf-32"))
+               (list '(0 . 0) '(0 . 2) '(0 . 3) '(0 . 4) '(1 . 1) '(2 . 2)
+                     (cons 0 (1+ most-positive-fixnum)))))
+     '(1 3 4 4 5 8 4))
     (:cort-error 'error
      (with-temp-buffer
        (insert "é")
@@ -188,6 +199,30 @@
           "{\"method\":\"\0\"}")))
      '((:null -32700) (:null -32600) (:null -32600) (:null -32600)
        (:null -32700)))))
+
+(cort-deftest lsp-server-request-ids
+  '((:equal
+     (mapcar
+      (lambda (id)
+        (let ((server (lsp-server-create))
+              (calls 0))
+          (dolist (method '("initialize" "shutdown"))
+            (lsp-server-register-method
+             server method (lambda (_) (setq calls (1+ calls)) :null)))
+          (let ((replies (mapcar (lambda (method)
+                                   (car (lsp-server-test--dispatch server method :id id)))
+                                 '("initialize" "shutdown"))))
+            (list (mapcar (lambda (reply) (plist-get reply :id)) replies)
+                  (mapcar (lambda (reply) (lsp-server-test--error-code (list reply)))
+                          replies)
+                  calls (lsp-server-state server)))))
+      '(:null -2147483649 2147483648 -2147483648 2147483647 "x"))
+     '(((:null :null) (-32600 -32600) 0 new)
+       ((:null :null) (-32600 -32600) 0 new)
+       ((:null :null) (-32600 -32600) 0 new)
+       ((-2147483648 -2147483648) (nil nil) 2 shutdown)
+       ((2147483647 2147483647) (nil nil) 2 shutdown)
+       (("x" "x") (nil nil) 2 shutdown)))))
 
 (cort-deftest lsp-server-null-params-without-parameters
   '((:equal

@@ -35,6 +35,21 @@
                             body "Content-Length: 0\r\n\r\n" frame))
                    (list body "" body)))))
 
+(ert-deftest lsp-server-stdio-partial-header ()
+  (let ((frame (lsp-server-io-frame []))
+        (pos 0)
+        next-count)
+    (cl-letf (((symbol-function 'lsp-server-io--read)
+               (lambda (count)
+                 (when (= pos 7) (setq next-count count))
+                 (let ((size (min count (- (length frame) pos))))
+                   (insert (substring frame pos (+ pos size)))
+                   (setq pos (+ pos size))
+                   size))))
+      (should (equal (lsp-server-io-read-message) "[]")))
+    ;; The reader asked for only the eighth byte before returning a body.
+    (should (equal next-count 1))))
+
 (ert-deftest lsp-server-stdio-malformed-frames ()
   (dolist (bytes (list "Content-Length: 2\r\n\r\n{"
                        "Content-Length: 0\r\n"

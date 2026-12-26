@@ -125,7 +125,9 @@ receives an error response."
          (method (and object (plist-get request :method)))
          (request-p (and object (plist-member request :id)))
          (id (and request-p (plist-get request :id)))
-         (valid-id (or (stringp id) (integerp id) (eq id :null)))
+         ;; LSP narrows JSON-RPC request IDs to strings and signed 32-bit integers.
+         (valid-id (or (stringp id)
+                       (and (integerp id) (<= -2147483648 id 2147483647))))
          (params (and object (plist-get request :params)))
          ;; Some clients send null for these methods, which take no parameters.
          (params (unless (and (eq params :null)
