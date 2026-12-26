@@ -21,14 +21,23 @@
 
 (defun lsp-server-io--read (count)
   "Insert up to COUNT bytes from stdin before point and return their count."
-  ;; Pipes require a nil start.  Reopening a regular file resets its cursor.
-  (let* ((start lsp-server-io--offset)
-         (end (+ (or start 0) count))
-         (coding-system-for-read 'binary)
-         (size (cadr (insert-file-contents-literally "/dev/stdin" nil start end))))
-    (when start (setq lsp-server-io--offset (+ start size)))
-    (forward-char size)
-    size))
+  (let ((start lsp-server-io--offset)
+        (coding-system-for-read 'binary))
+    (if (and (null start) (< emacs-major-version 29))
+        ;; Older Emacs cannot do bounded reads on pipes.  Read one block
+        ;; at most and let the caller retry short reads.
+        (let ((before (point))
+              (block (format "bs=%d" (min count 65536))))
+          (unless (equal 0 (call-process "dd" "/dev/stdin" '(t nil) nil
+                                         block "count=1"))
+            (signal 'file-error '("Failed to read stdin with dd")))
+          (- (point) before))
+      ;; Reopening a regular file resets its cursor.
+      (let* ((end (+ (or start 0) count))
+             (size (cadr (insert-file-contents-literally "/dev/stdin" nil start end))))
+        (when start (setq lsp-server-io--offset (+ start size)))
+        (forward-char size)
+        size))))
 
 (defun lsp-server-io--header ()
   "Read one CRLF-terminated header line or return nil at clean EOF."

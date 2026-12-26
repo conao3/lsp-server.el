@@ -94,6 +94,7 @@ is clamped; a position inside a character signals an error.  Use
 =lsp-server-utf16-length= for the UTF-16 code unit count of a buffer range.
 
 Batch Emacs reads binary frames from a pipe or redirected file.
+On Emacs 27 and 28, reading from a pipe requires the POSIX =dd= utility.
 Each message has up to 8 KiB of CRLF-terminated headers, a blank line,
 and exactly =Content-Length= bytes of UTF-8 JSON (up to 64 MiB).
 Malformed framing ends the session with status 1.  Invalid JSON produces

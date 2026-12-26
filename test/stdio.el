@@ -72,7 +72,9 @@ each response while stdin remains open."
               (while (and (< (buffer-size) (length (cdr packet)))
                           (process-live-p proc))
                 (accept-process-output proc 0.1))
-              (should (equal (buffer-string) (cdr packet)))
+              (ert-info ((format "Child stderr: %s"
+                                 (with-current-buffer stderr (buffer-string))))
+                (should (equal (buffer-string) (cdr packet))))
               (erase-buffer))
             (when eof (process-send-eof proc))
             (while (process-live-p proc) (accept-process-output proc 0.1))
