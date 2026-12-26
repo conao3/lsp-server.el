@@ -1,0 +1,46 @@
+Base 4834b76a2a0297f2c19ec298ba5a33ec83da2c5c
+Library features and public definitions (exclude double-hyphen internals and maint example)
+
+lsp-server
+  group lsp-server
+  (lsp-server-run server)
+
+lsp-server-dispatch
+  struct lsp-server
+  (lsp-server-create)
+  (make-lsp-server &key methods capabilities state exit-status)
+  (lsp-server-p object)
+  (copy-lsp-server server)
+  setf accessors
+    (lsp-server-methods server)
+    (lsp-server-capabilities server)
+    (lsp-server-state server)
+    (lsp-server-exit-status server)
+  (lsp-server-declare-capability server name value)
+  macro (lsp-server-defmethod server method args &rest body)
+  (lsp-server-register-request server method handler)
+  (lsp-server-register-notification server method handler)
+  (lsp-server-register-method server method handler &optional kind)
+  (lsp-server-notify method params)
+  (lsp-server-signal-error code message &optional data)
+  (lsp-server-dispatch-message server payload)
+  error lsp-server-response-error
+  constants
+    lsp-server-error-parse -32700
+    lsp-server-error-invalid-request -32600
+    lsp-server-error-method-not-found -32601
+    lsp-server-error-invalid-params -32602
+    lsp-server-error-internal -32603
+    lsp-server-error-server-not-initialized -32002
+    lsp-server-error-request-cancelled -32800
+
+lsp-server-io
+  error lsp-server-framing-error
+  (lsp-server-io-read-message)
+  (lsp-server-io-frame message)
+  (lsp-server-io-write-messages messages)
+
+lsp-server-position
+  (lsp-server-utf16-length start end)
+  (lsp-server-point-to-position position &optional encoding)
+  (lsp-server-position-to-point position &optional encoding)

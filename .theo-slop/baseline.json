@@ -1,0 +1,27 @@
+{
+  "base": "4834b76a2a0297f2c19ec298ba5a33ec83da2c5c",
+  "platform": "Linux x86_64, Debian 13, Emacs 30.1 (emacs-nox), local Debian dump",
+  "cort": "8c32160e9462d5214a5c2b9526a1b1c6bed13985",
+  "ansi": "584be727097c9e34638d8c6161560de60202fb18",
+  "command": "EMACSLOADPATH=\"/path/to/ansi.el:\" make check CORT_DIR=/path/to/cort.el",
+  "method": "Warm bytecode after a successful setup run. Python perf_counter around each make process including lint, Cort and ERT child sessions. Output captured. Seconds rounded to 6 decimals.",
+  "wall_seconds": [
+    0.954044,
+    0.843004,
+    0.904314,
+    0.87657,
+    0.944602,
+    0.901936,
+    0.887462
+  ],
+  "median_seconds": 0.901936,
+  "each_run": {
+    "exit": 0,
+    "cort_passed": 15,
+    "ert_passed": 4,
+    "failed": 0,
+    "skipped": 0
+  },
+  "total_passed": 133,
+  "observed_flakes": 0
+}

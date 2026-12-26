@@ -1,0 +1,34 @@
+{
+  "base": "4834b76a2a0297f2c19ec298ba5a33ec83da2c5c",
+  "stage": 1,
+  "findings": [
+    {
+      "id": "A1",
+      "kind": "protocol",
+      "location": "lsp-server-dispatch.el:125-143",
+      "evidence": "Dispatch the two payloads below in order on a fresh server. Both return results and the state advances from new to running to shutdown.",
+      "payloads": [
+        {
+          "jsonrpc": "2.0",
+          "id": null,
+          "method": "initialize"
+        },
+        {
+          "jsonrpc": "2.0",
+          "id": 2147483648,
+          "method": "shutdown"
+        }
+      ],
+      "expected": "LSP 3.17 RequestMessage.id is integer (signed 32-bit) or string. Reject invalid requests before handlers or state changes.",
+      "verification": "Check null and both out-of-range boundaries. Keep -2147483648, 2147483647 and string IDs valid. Preserve absent IDs for notifications and null response IDs for errors."
+    },
+    {
+      "id": "A2",
+      "kind": "test assertion",
+      "location": "test/stdio.el:70-79,93-94",
+      "evidence": "The first seven bytes of init have expected output \"\". With a fresh empty buffer the loop condition is 0 < 0, so accept-process-output is never called before comparing the buffer to \"\" and sending the remainder.",
+      "expected": "An early response from the child need not be observed at the first packet boundary. The later aggregate response comparison still has value.",
+      "verification": "Trace calls to accept-process-output on the first packet. Keep the pipeline test and deterministic short-read fixture. To test the boundary directly, instrument the reader to assert it requests more bytes before returning a frame."
+    }
+  ]
+}
