@@ -1,158 +1,65 @@
-#+author: Naoya Yamashita
-#+date: 2020-03-20
-
+#+author: conao3
 #+html: <p align="center"><img src="docs/assets/banner.png" alt="lsp-server.el: Build language servers in Emacs Lisp" width="880"></p>
 #+html: <p align="center"><strong>Build language servers in Emacs Lisp</strong></p>
 #+html: <p align="center"><a href="https://github.com/conao3/lsp-server.el/actions/workflows/test.yml"><img src="https://github.com/conao3/lsp-server.el/actions/workflows/test.yml/badge.svg?branch=master" alt="CI"></a> <a href="https://elispore.conao3.com/?q=repo:conao3/lsp-server.el"><img src="https://img.shields.io/static/v1?label=elispore&message=lsp-server.el&color=c96442" alt="Elispore"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/conao3/lsp-server.el" alt="License"></a> <a href="lsp-server.el"><img src="https://img.shields.io/badge/Emacs-27.1%2B-7F5AB6" alt="Emacs 27.1+"></a> <a href="https://github.com/conao3/lsp-server.el/stargazers"><img src="https://img.shields.io/github/stars/conao3/lsp-server.el?style=flat" alt="GitHub stars"></a></p>
-#+html: <p align="center"><a href="#installation">Installation</a> | <a href="#usage">Usage</a> | <a href="#license">License</a></p>
+#+html: <p align="center"><a href="#installation">Installation</a> | <a href="#quick-start">Quick start</a> | <a href="#api">API</a> | <a href="#license">License</a></p>
 #+html: <h1>lsp-server.el</h1>
 
-Build a stdio Language Server Protocol (LSP) server from an Emacs Lisp
-package and use it from clients such as Eglot and VS Code.
-The library handles UTF-8 byte framing, JSON-RPC dispatch and errors, and UTF-16
-document positions.  Your package supplies the language features and declares
-its capabilities.
+Implementing a Language Server Protocol (LSP) server in Emacs Lisp requires byte-accurate =Content-Length= stdio framing, JSON-RPC dispatch and error handling, and UTF-16 position conversion before writing any language features.
+=lsp-server.el= provides a zero-dependency batch Emacs Lisp framework for building stdio LSP servers that work with Eglot, VS Code, and other LSP clients.
 
 * Installation
 
-Use Emacs 27.1 or later with native JSON support on a Unix system with
-=/dev/stdin=.  Clone the repository and add it to the batch Emacs load path
-with =-L /path/to/lsp-server.el=.  There are no Emacs package dependencies.
+Requires Emacs 27.1+ built with native JSON support on Unix (=/dev/stdin=), with zero external Emacs package dependencies.
+Clone the repository and add it to =load-path= with =-L=:
 
-* Usage
-
-Configure your LSP client to start this command, replacing the paths with the
-location of your checkout:
-
-#+begin_src shell
-emacs -Q --batch \
-  -L /path/to/lsp-server.el -l /path/to/lsp-server.el/maint/echo-server.el \
-  -f lsp-server-echo-main
+#+begin_src sh
+git clone https://github.com/conao3/lsp-server.el.git
 #+end_src
 
-The example replies to =initialize=, echoes parameters on =$/echo=, and supports
-=shutdown= and =exit=.  Run =make check= to exercise the wire protocol, including
-Japanese text, emoji, and a 1 MiB payload.
+* Quick start
 
-Create one server per connection.  Declare capabilities by their LSP names
-and register handlers before starting the server.
+Run the bundled example server (=maint/echo-server.el=) in batch mode:
+
+#+begin_src sh
+emacs --batch -L /path/to/lsp-server.el -l maint/echo-server.el -f lsp-server-echo-main
+#+end_src
+
+Define a minimal stdio server in Emacs Lisp:
 
 #+begin_src emacs-lisp
 (require 'lsp-server)
 
-(defun my-server-main ()
-  (let ((server (lsp-server-create)))
-    (lsp-server-declare-capability server "hoverProvider" t)
-    (lsp-server-defmethod server "textDocument/hover" (params)
-      (let ((uri (plist-get (plist-get params :textDocument) :uri)))
-        (unless uri
-          (lsp-server-signal-error lsp-server-error-invalid-params "Missing URI"))
-        (list :contents uri)))
-    (lsp-server-register-notification
-     server "initialized" (lambda (_) (message "Ready")))
-    (kill-emacs (lsp-server-run server))))
+(defun my-lsp-main ()
+  (let ((server (lsp-server-create :name "my-lsp" :version "0.1.0")))
+    (lsp-server-declare-capability server '(:hoverProvider t))
+    (lsp-server-defmethod server "textDocument/hover" (_params)
+      '(:contents (:kind "plaintext" :value "Hello from Emacs Lisp")))
+    (lsp-server-run server)))
 #+end_src
 
-The default =initialize= response includes the declared capabilities.
-A custom =initialize= handler supplies the entire result and can use
-=(lsp-server-capabilities server)= to include the declarations.
+* API
 
-=lsp-server-defmethod= and =lsp-server-register-method= handle both requests and
-notifications.  Use =lsp-server-register-request= or
-=lsp-server-register-notification= to register them independently.
-Each handler receives one argument, a plist for an object, a vector for an array,
-or =nil= when parameters are omitted or an empty object.  =shutdown= and =exit= also accept
-=null= parameters, which clients such as lsp-mode send.  JSON =null= within parameters
-is read as =:null= and =false= as =:json-false=.  Return an empty hash table to
-write an empty object, =[]= to write an empty array, or =:null= to write null.
+** Transport and capabilities
 
-Return a JSON result or call =lsp-server-signal-error= to return a specific
-JSON-RPC error with optional data.  For example, a handler can report a missing field.
+- Handles UTF-8 =Content-Length= framing over stdio (headers up to 8 KiB, payloads up to 64 MiB).
+- Dispatches JSON-RPC requests and notifications with structured protocol errors.
+- Converts positions between Emacs buffer points and UTF-16, UTF-8, or UTF-32 LSP offsets.
 
-#+begin_src emacs-lisp
-(lsp-server-signal-error lsp-server-error-invalid-params "Missing text" '(:field "text"))
-#+end_src
+** Core functions
 
-Unexpected errors are logged to standard error.  The client gets a generic
-internal error.  Notifications never get
-a response.  A handler may queue outgoing notifications with =lsp-server-notify=.
-They are sent in order if the handler succeeds.  Notifications queued by
-=initialize= follow its response.
-
-Call =(kill-emacs (lsp-server-run server))= from your batch entry point.
-The framework allows requests after successful initialization and stops
-handling them after shutdown.  You can register a =shutdown= handler to
-release server resources.  An =exit= notification runs the registered exit
-handler and exits with status 0 after successful shutdown or 1 otherwise.
-
-Use =lsp-server-position-to-point= and =lsp-server-point-to-position= for zero-based
-LSP positions in an Emacs buffer with LF line endings.  Both default to UTF-16;
-pass ="utf-8"= or ="utf-32"= as the second argument if your =initialize= handler
-negotiated that encoding with the client and returned it as the server's
-=positionEncoding= capability.  A position past the end of a line or buffer
-is clamped; a position inside a character signals an error.  Use
-=lsp-server-utf16-length= for the UTF-16 code unit count of a buffer range.
-
-Batch Emacs reads binary frames from a pipe or redirected file.
-On Emacs 27 and 28, reading from a pipe requires the POSIX =dd= utility.
-Each message has up to 8 KiB of CRLF-terminated headers, a blank line,
-and exactly =Content-Length= bytes of UTF-8 JSON (up to 64 MiB).
-Malformed framing ends the session with status 1.  Invalid JSON produces
-a parse error and the server continues at the next frame.  Clients can
-pipeline multiple requests.  Handlers run synchronously in input order.
-JSON-RPC batching, cancellation, and server-initiated requests are outside
-the current API.
-
-* Contributing
-
-Contributions are welcome. Please feel free to submit issues and pull requests.
-
-** Development Setup
-
-Install [[https://github.com/cask/cask][Cask]] for dependency management:
-
-#+begin_src shell
-# macOS
-brew install cask
-
-# Manual installation
-git clone https://github.com/cask/cask ~/.cask
-export PATH="$HOME/.cask/bin:$PATH"
-#+end_src
-
-If you already have local copies of [[https://github.com/conao3/cort.el][Cort]]
-and its [[https://github.com/rejeep/ansi][ansi dependency]], run the same checks
-offline without Cask:
-
-#+begin_src shell
-EMACSLOADPATH="/path/to/ansi:" make check CORT_DIR="/path/to/cort.el"
-#+end_src
-
-** Development Workflow
-
-#+begin_src shell
-# Set up git hooks
-make
-
-# Create and switch to a feature branch
-git checkout -b feature-name
-
-# Make your changes and run tests
-make check
-
-# Commit your changes
-git commit -am "Add feature description"
-
-# Push and create a pull request
-git push origin feature-name
-#+end_src
+- =lsp-server-create=: Create a server instance.
+- =lsp-server-defmethod=: Define a handler for an LSP request or notification method.
+- =lsp-server-register-request=: Register a request handler function.
+- =lsp-server-register-notification=: Register a notification handler function.
+- =lsp-server-declare-capability=: Advertise server capabilities in the =initialize= response.
+- =lsp-server-signal-error=: Signal a JSON-RPC error response from inside a handler.
+- =lsp-server-notify=: Send a server-to-client JSON-RPC notification.
+- =lsp-server-run=: Start the blocking stdio JSON-RPC event loop.
+- =lsp-server-position-to-point=: Convert an LSP line/character position to an Emacs buffer point.
+- =lsp-server-point-to-position=: Convert an Emacs buffer point to an LSP line/character position.
+- =lsp-server-utf16-length=: Compute the UTF-16 code unit length of a string.
 
 * License
 
-This project is licensed under the GNU General Public License v3.0. See the [[https://github.com/conao3/lsp-server.el/blob/master/LICENSE][LICENSE]] file for details.
-
-Copyright (c) Naoya Yamashita
-
-* Author
-
-Naoya Yamashita ([[https://github.com/conao3][conao3]])
+Licensed under the GNU General Public License v3.0. See [[file:LICENSE][LICENSE]] for details.
